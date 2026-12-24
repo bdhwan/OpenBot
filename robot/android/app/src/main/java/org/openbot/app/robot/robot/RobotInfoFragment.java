@@ -12,6 +12,7 @@ import org.jetbrains.annotations.NotNull;
 import org.openbot.app.robot.R;
 import org.openbot.app.robot.common.ControlsFragment;
 import org.openbot.app.robot.databinding.FragmentRobotInfoBinding;
+import org.openbot.app.robot.utils.ConnectionToggleHelper;
 
 public class RobotInfoFragment extends ControlsFragment {
   private FragmentRobotInfoBinding binding;
@@ -49,33 +50,13 @@ public class RobotInfoFragment extends ControlsFragment {
       return;
     }
 
-    String connectionType = vehicle.getConnectionType();
-    if (connectionType != null && connectionType.equals("USB")) {
-      binding.usbToggle.setVisibility(View.VISIBLE);
-      binding.bleToggle.setVisibility(View.GONE);
-    } else if (connectionType != null && connectionType.equals("Bluetooth")) {
-      binding.bleToggle.setVisibility(View.VISIBLE);
-      binding.usbToggle.setVisibility(View.GONE);
-    }
-
-    mViewModel
-        .getUsbStatus()
-        .observe(getViewLifecycleOwner(), status -> binding.usbToggle.setChecked(status));
-
-    binding.usbToggle.setChecked(vehicle.isUsbConnected());
-    binding.bleToggle.setChecked(vehicle.bleConnected());
-
-    binding.usbToggle.setOnClickListener(
-        v -> {
-          binding.usbToggle.setChecked(vehicle.isUsbConnected());
-          Navigation.findNavController(requireView()).navigate(R.id.open_usb_fragment);
-        });
-
-    binding.bleToggle.setOnClickListener(
-        v -> {
-          binding.bleToggle.setChecked(vehicle.bleConnected());
-          Navigation.findNavController(requireView()).navigate(R.id.open_bluetooth_fragment);
-        });
+    ConnectionToggleHelper.bind(
+        getViewLifecycleOwner(),
+        vehicle,
+        mViewModel,
+        binding.usbToggle,
+        binding.bleToggle,
+        Navigation.findNavController(requireView()));
 
     binding.usbToggle.setOnCheckedChangeListener((buttonView, isChecked) -> refreshGui());
     binding.bleToggle.setOnCheckedChangeListener((buttonView, isChecked) -> refreshGui());
@@ -101,8 +82,10 @@ public class RobotInfoFragment extends ControlsFragment {
     }
     updateGui(false);
     binding.refreshToggle.setChecked(false);
-    if (vehicle.isReady()) {
+    if (vehicle.isReady() && vehicle.expectsMcuTelemetry()) {
       vehicle.requestVehicleConfig();
+    } else if (vehicle.isTcpBridgeMode() && vehicle.isTcpConnected()) {
+      updateGui(true);
     }
   }
 
@@ -177,6 +160,9 @@ public class RobotInfoFragment extends ControlsFragment {
     if (vehicle == null || binding == null) {
       return;
     }
+    if (!vehicle.expectsMcuTelemetry()) {
+      return;
+    }
     if (!vehicle.isReady()) {
       vehicle.setReady(true);
       vehicle.requestVehicleConfig();
@@ -212,6 +198,9 @@ public class RobotInfoFragment extends ControlsFragment {
   @Override
   public void onResume() {
     super.onResume();
-    binding.bleToggle.setChecked(vehicle.bleConnected());
+    if (vehicle != null && binding != null) {
+      binding.usbToggle.setChecked(vehicle.isLinkConnected());
+      binding.bleToggle.setChecked(vehicle.bleConnected());
+    }
   }
 }

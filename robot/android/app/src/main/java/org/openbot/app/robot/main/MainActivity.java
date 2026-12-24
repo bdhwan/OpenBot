@@ -30,6 +30,7 @@ import java.util.Objects;
 import org.openbot.app.robot.OpenBotApplication;
 import org.openbot.app.robot.R;
 import org.openbot.app.robot.utils.Constants;
+import org.openbot.app.robot.vehicle.TcpBridgeConnection;
 import org.openbot.app.robot.vehicle.UsbConnection;
 import org.openbot.app.robot.vehicle.Vehicle;
 import timber.log.Timber;
@@ -61,6 +62,7 @@ public class MainActivity extends AppCompatActivity {
     //      vehicle = new Vehicle(this, baudRate);
     //      vehicle.connectUsb();
     viewModel.setVehicle(vehicle);
+    viewModel.setTcpStatus(vehicle.isTcpConnected());
     //    }
 
     localBroadcastReceiver =
@@ -104,11 +106,18 @@ public class MainActivity extends AppCompatActivity {
                 case DEVICE_ACTION_DATA_RECEIVED:
                   viewModel.setDeviceData(intent.getStringExtra("data"));
                   break;
+                case TcpBridgeConnection.ACTION_TCP_CONNECTION_CHANGED:
+                  boolean tcpUp =
+                      intent.getBooleanExtra(TcpBridgeConnection.EXTRA_CONNECTED, false);
+                  vehicle.onTcpConnectionChanged(tcpUp);
+                  viewModel.setTcpStatus(vehicle.isTcpConnected());
+                  break;
               }
             }
           }
         };
     IntentFilter localIntentFilter = new IntentFilter();
+    localIntentFilter.addAction(TcpBridgeConnection.ACTION_TCP_CONNECTION_CHANGED);
     localIntentFilter.addAction(DEVICE_ACTION_DATA_RECEIVED);
     localIntentFilter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
     localIntentFilter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
@@ -157,10 +166,7 @@ public class MainActivity extends AppCompatActivity {
             menu.findItem(R.id.barCodeScannerFragment).setVisible(true);
           } else {
             menu.findItem(R.id.barCodeScannerFragment).setVisible(false);
-            if (vehicle.getConnectionType().equals("Bluetooth")) {
-              menu.findItem(R.id.bluetoothFragment).setVisible(true);
-            }
-            menu.findItem(R.id.settingsFragment).setVisible(true);
+            applyConnectionMenuVisibility(menu);
           }
         });
 
@@ -184,14 +190,28 @@ public class MainActivity extends AppCompatActivity {
     } else {
       menu.findItem(R.id.barCodeScannerFragment).setVisible(false);
     }
-    if (vehicle.getConnectionType().equals("Bluetooth")) {
-      menu.findItem(R.id.usbFragment).setVisible(false);
-      menu.findItem(R.id.bluetoothFragment).setVisible(true);
-    } else if (vehicle.getConnectionType().equals("USB")) {
-      menu.findItem(R.id.usbFragment).setVisible(true);
-      menu.findItem(R.id.bluetoothFragment).setVisible(false);
-    }
+    applyConnectionMenuVisibility(menu);
     return true;
+  }
+
+  private void applyConnectionMenuVisibility(Menu menu) {
+    MenuItem usbItem = menu.findItem(R.id.usbFragment);
+    MenuItem bleItem = menu.findItem(R.id.bluetoothFragment);
+    if (usbItem == null || bleItem == null) {
+      return;
+    }
+    String type = vehicle.getConnectionType();
+    if (Constants.CONNECTION_BLUETOOTH.equals(type)) {
+      usbItem.setVisible(false);
+      bleItem.setVisible(true);
+    } else if (Constants.CONNECTION_USB.equals(type)) {
+      usbItem.setVisible(true);
+      bleItem.setVisible(false);
+    } else if (Constants.CONNECTION_TCP_BRIDGE.equals(type)) {
+      usbItem.setVisible(false);
+      bleItem.setVisible(false);
+    }
+    menu.findItem(R.id.settingsFragment).setVisible(true);
   }
 
   @Override
@@ -242,7 +262,13 @@ public class MainActivity extends AppCompatActivity {
 
     unregisterReceiver(localBroadcastReceiver);
     if (localBroadcastReceiver != null) localBroadcastReceiver = null;
-    if (!isChangingConfigurations()) vehicle.disconnectUsb();
+    if (!isChangingConfigurations()) {
+      if (vehicle.isTcpBridgeMode()) {
+        vehicle.disconnectTcpBridge();
+      } else {
+        vehicle.disconnectUsb();
+      }
+    }
     super.onDestroy();
   }
 

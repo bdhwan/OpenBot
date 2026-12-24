@@ -40,6 +40,7 @@ import org.openbot.app.robot.tflite.Model;
 import org.openbot.app.robot.tflite.Network;
 import org.openbot.app.robot.tracking.MultiBoxTracker;
 import org.openbot.app.robot.utils.CameraUtils;
+import org.openbot.app.robot.utils.ConnectionToggleHelper;
 import org.openbot.app.robot.utils.ConnectionUtils;
 import org.openbot.app.robot.utils.Constants;
 import org.openbot.app.robot.utils.Enums;
@@ -130,13 +131,13 @@ public class ObjectNavFragment extends CameraFragment {
 
     binding.controllerContainer.speedInfo.setText(getString(R.string.speedInfo, "---,---"));
 
-    if (vehicle.getConnectionType().equals("USB")) {
-      binding.usbToggle.setVisibility(View.VISIBLE);
-      binding.bleToggle.setVisibility(View.GONE);
-    } else if (vehicle.getConnectionType().equals("Bluetooth")) {
-      binding.bleToggle.setVisibility(View.VISIBLE);
-      binding.usbToggle.setVisibility(View.GONE);
-    }
+    ConnectionToggleHelper.bind(
+        getViewLifecycleOwner(),
+        vehicle,
+        mViewModel,
+        binding.usbToggle,
+        binding.bleToggle,
+        Navigation.findNavController(requireView()));
 
     classType = preferencesManager.getObjectType();
     binding.classType.setOnItemSelectedListener(
@@ -192,29 +193,6 @@ public class ObjectNavFragment extends CameraFragment {
           binding.threads.setText(String.valueOf(numThreads));
         });
     BottomSheetBehavior.from(binding.aiBottomSheet).setState(BottomSheetBehavior.STATE_EXPANDED);
-
-    mViewModel
-        .getUsbStatus()
-        .observe(getViewLifecycleOwner(), status -> binding.usbToggle.setChecked(status));
-
-    binding.usbToggle.setChecked(vehicle.isUsbConnected());
-    binding.bleToggle.setChecked(vehicle.bleConnected());
-
-    binding.usbToggle.setOnClickListener(
-        v -> {
-          binding.usbToggle.setChecked(vehicle.isUsbConnected());
-          Navigation.findNavController(requireView()).navigate(R.id.open_usb_fragment);
-        });
-    binding.bleToggle.setOnClickListener(
-        v -> {
-          binding.bleToggle.setChecked(vehicle.bleConnected());
-          Navigation.findNavController(requireView()).navigate(R.id.open_bluetooth_fragment);
-        });
-    binding.bleToggle.setOnClickListener(
-        v -> {
-          binding.bleToggle.setChecked(vehicle.bleConnected());
-          Navigation.findNavController(requireView()).navigate(R.id.open_bluetooth_fragment);
-        });
 
     setSpeedMode(Enums.SpeedMode.getByID(preferencesManager.getSpeedMode()));
     setControlMode(Enums.ControlMode.getByID(preferencesManager.getControlMode()));

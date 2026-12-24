@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 import androidx.preference.PreferenceManager;
 import org.jetbrains.annotations.NotNull;
+import org.openbot.app.robot.utils.Constants;
 import org.openbot.app.robot.vehicle.Vehicle;
 import timber.log.Timber;
 
@@ -27,7 +28,11 @@ public class OpenBotApplication extends Application {
     int baudRate = Integer.parseInt(sharedPreferences.getString("baud_rate", "115200"));
     vehicle = new Vehicle(this, baudRate);
     vehicle.initBle();
-    vehicle.connectUsb();
+    if (vehicle.isTcpBridgeMode()) {
+      vehicle.connectTcpBridge();
+    } else {
+      vehicle.connectUsb();
+    }
     if (BuildConfig.DEBUG) {
       Timber.plant(
           new Timber.DebugTree() {

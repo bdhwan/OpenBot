@@ -73,15 +73,47 @@
         app:title="@string/connection_type_category">
 
         <ListPreference
-            app:defaultValue="USB"
+            app:defaultValue="TCP Bridge"
             app:entries="@array/connection_type"
             app:entryValues="@array/connection_type"
             app:icon="@drawable/ic_link"
             app:key="connection_type"
-            app:layout="@layout/preference_icon_end"
+            app:layout="@layout/preference_icon_end_last"
             app:title="@string/connectivity_mode"
             app:useSimpleSummaryProvider="true" />
 
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
+        app:key="tcp_bridge_category"
+        app:layout="@layout/preference_category_custom"
+        app:title="@string/tcp_bridge_category">
+
+        <EditTextPreference
+            app:defaultValue="127.0.0.1"
+            app:iconSpaceReserved="false"
+            app:key="tcp_bridge_host"
+            app:layout="@layout/preference_icon_end"
+            app:title="@string/tcp_bridge_host"
+            app:summary="@string/tcp_bridge_host_summary"
+            app:useSimpleSummaryProvider="true" />
+
+        <EditTextPreference
+            app:defaultValue="8096"
+            app:iconSpaceReserved="false"
+            app:key="tcp_bridge_port"
+            app:layout="@layout/preference_icon_end"
+            app:title="@string/tcp_bridge_port"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="tcp_bridge_yaw_invert"
+            app:layout="@layout/preference_icon_end_last"
+            app:summary="@string/tcp_bridge_yaw_invert_summary"
+            app:title="@string/tcp_bridge_yaw_invert" />
     </PreferenceCategory>
 
     <PreferenceCategory

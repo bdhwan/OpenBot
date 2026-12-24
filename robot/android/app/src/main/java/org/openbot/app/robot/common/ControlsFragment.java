@@ -144,6 +144,9 @@ public abstract class ControlsFragment extends Fragment implements ServerListene
               if (vehicle == null || data == null || data.isEmpty()) {
                 return;
               }
+              if (vehicle.isTcpBridgeMode()) {
+                return;
+              }
               char header = data.charAt(0);
               String body = data.substring(1);
 
@@ -456,6 +459,9 @@ public abstract class ControlsFragment extends Fragment implements ServerListene
 
   @Override
   public synchronized void onPause() {
+    if (vehicle != null && vehicle.isTcpBridgeMode()) {
+      vehicle.stopBot();
+    }
     Timber.d("onPause");
     serverCommunication.stop();
     if (vehicle != null) {
