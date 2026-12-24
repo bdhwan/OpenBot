@@ -13,6 +13,7 @@ import org.openbot.app.robot.env.GameController;
 import org.openbot.app.robot.env.SensorReading;
 import org.openbot.app.robot.main.CommonRecyclerViewAdapter;
 import org.openbot.app.robot.main.ScanDeviceAdapter;
+import org.openbot.app.robot.utils.Constants;
 import org.openbot.app.robot.utils.Enums;
 
 public class Vehicle {
@@ -50,6 +51,10 @@ public class Vehicle {
   private boolean hasLedsStatus = false;
   private boolean isReady = false;
   private BluetoothManager bluetoothManager;
+  private TcpBridgeConnection tcpBridgeConnection;
+  private boolean tcpConnected;
+  private Timer tcpKeepaliveTimer;
+  private String lastTcpDriveCommand = DriveProtocol.STOP_COMMAND;
   SharedPreferences sharedPreferences;
   public String connectionType;
 
@@ -166,7 +171,19 @@ public class Vehicle {
   }
 
   public void requestVehicleConfig() {
-    sendStringToDevice(String.format(Locale.US, "f\n"));
+    if (isTcpBridgeMode()) {
+      sendStringToDevice(DriveProtocol.STATUS_COMMAND);
+    } else {
+      sendStringToDevice(String.format(Locale.US, "f\n"));
+    }
+  }
+
+  public boolean isTcpBridgeMode() {
+    return Constants.CONNECTION_TCP_BRIDGE.equals(getConnectionType());
+  }
+
+  public boolean expectsMcuTelemetry() {
+    return !isTcpBridgeMode();
   }
 
   public void processVehicleConfig(String message) {
@@ -214,7 +231,8 @@ public class Vehicle {
     this.baudRate = baudRate;
     gameController = new GameController(driveMode);
     sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context);
-    connectionType = getConnectionPreferences("connection_type", "USB");
+    connectionType =
+        getConnectionPreferences("connection_type", Constants.CONNECTION_TCP_BRIDGE);
   }
 
   public float getBatteryVoltage() {
@@ -389,12 +407,16 @@ public class Vehicle {
   }
 
   private void sendStringToDevice(String message) {
-    if (getConnectionType().equals("USB") && usbConnection != null) {
+    if (Constants.CONNECTION_USB.equals(getConnectionType()) && usbConnection != null) {
       usbConnection.send(message);
-    } else if (getConnectionType().equals("Bluetooth")
+    } else if (Constants.CONNECTION_BLUETOOTH.equals(getConnectionType())
         && bluetoothManager != null
         && bluetoothManager.isBleConnected()) {
       sendStringToBle(message);
+    } else if (isTcpBridgeMode()
+        && tcpBridgeConnection != null
+        && tcpBridgeConnection.isConnected()) {
+      tcpBridgeConnection.sendRaw(message);
     }
   }
 
@@ -426,7 +448,27 @@ public class Vehicle {
     if (noiseEnabled && noise.getDirection() > 0)
       right = (int) ((control.getRight() - noise.getValue()) * speedMultiplier);
 
+    if (isTcpBridgeMode()) {
+      sendTcpDriveCommand(left, right);
+      return;
+    }
     sendStringToDevice(String.format(Locale.US, "c%d,%d\n", left, right));
+  }
+
+  private void sendTcpDriveCommand(int left, int right) {
+    if (tcpBridgeConnection == null || !tcpBridgeConnection.isConnected()) {
+      return;
+    }
+    if (DriveProtocol.isStopCommand(left, right)) {
+      lastTcpDriveCommand = DriveProtocol.STOP_COMMAND;
+      tcpBridgeConnection.sendRaw(DriveProtocol.STOP_COMMAND);
+      stopTcpKeepalive();
+    } else {
+      lastTcpDriveCommand =
+          DriveProtocol.formatDriveFromMotors(left, right, isTcpYawInvertEnabled());
+      tcpBridgeConnection.sendRaw(lastTcpDriveCommand);
+      startTcpKeepalive();
+    }
   }
 
   protected void sendHeartbeat(int timeout_ms) {
@@ -454,6 +496,9 @@ public class Vehicle {
   }
 
   public void startHeartbeat() {
+    if (isTcpBridgeMode()) {
+      return;
+    }
     heartbeatTimer = new Timer();
     HeartBeatTask heartBeatTask = new HeartBeatTask();
     heartbeatTimer.schedule(heartBeatTask, 250, 250); // 250ms delay and 250ms intervals
@@ -470,6 +515,10 @@ public class Vehicle {
   public void stopBot() {
     Control control = new Control(0, 0);
     setControl(control);
+    if (isTcpBridgeMode() && tcpBridgeConnection != null && tcpBridgeConnection.isConnected()) {
+      tcpBridgeConnection.sendRaw(DriveProtocol.STOP_COMMAND);
+      stopTcpKeepalive();
+    }
   }
 
   public ScanDeviceAdapter getBleAdapter() {
@@ -537,6 +586,109 @@ public class Vehicle {
   }
 
   public String getConnectionType() {
-    return getConnectionPreferences("connection_type", "USB");
+    return getConnectionPreferences("connection_type", Constants.CONNECTION_TCP_BRIDGE);
+  }
+
+  public void connectTcpBridge() {
+    if (!isTcpBridgeMode()) {
+      return;
+    }
+    if (tcpBridgeConnection == null) {
+      tcpBridgeConnection = new TcpBridgeConnection(context);
+      tcpBridgeConnection.setLineListener(this::onTcpStatusLine);
+    }
+    tcpConnected = false;
+    tcpBridgeConnection.connect(getTcpBridgeHost(), getTcpBridgePort());
+  }
+
+  public void disconnectTcpBridge() {
+    stopTcpKeepalive();
+    if (tcpBridgeConnection != null) {
+      if (tcpBridgeConnection.isConnected()) {
+        tcpBridgeConnection.sendRaw(DriveProtocol.STOP_COMMAND);
+      }
+      tcpBridgeConnection.disconnect();
+    }
+    tcpConnected = false;
+    setReady(false);
+  }
+
+  public boolean isTcpConnected() {
+    return tcpBridgeConnection != null && tcpBridgeConnection.isConnected();
+  }
+
+  public void onTcpConnectionChanged(boolean connected) {
+    tcpConnected = connected;
+    if (connected) {
+      setReady(true);
+      if (vehicleType == null || vehicleType.isEmpty()) {
+        setVehicleType("MECANUM");
+      }
+    } else {
+      setReady(false);
+      stopTcpKeepalive();
+    }
+  }
+
+  private void onTcpStatusLine(String line) {
+    // Optional status text from drive_server (? query). No MCU telemetry is required.
+  }
+
+  public String getTcpBridgeHost() {
+    return getConnectionPreferences(Constants.PREF_TCP_HOST, "127.0.0.1");
+  }
+
+  public int getTcpBridgePort() {
+    try {
+      return Integer.parseInt(getConnectionPreferences(Constants.PREF_TCP_PORT, "8096"));
+    } catch (NumberFormatException e) {
+      return 8096;
+    }
+  }
+
+  public boolean isTcpYawInvertEnabled() {
+    return sharedPreferences != null
+        && sharedPreferences.getBoolean(Constants.PREF_TCP_YAW_INVERT, false);
+  }
+
+  private class TcpKeepaliveTask extends TimerTask {
+    @Override
+    public void run() {
+      if (tcpBridgeConnection != null
+          && tcpBridgeConnection.isConnected()
+          && !DriveProtocol.STOP_COMMAND.equals(lastTcpDriveCommand)) {
+        tcpBridgeConnection.sendRaw(lastTcpDriveCommand);
+      }
+    }
+  }
+
+  public void startTcpKeepalive() {
+    if (tcpKeepaliveTimer != null) {
+      return;
+    }
+    tcpKeepaliveTimer = new Timer();
+    tcpKeepaliveTimer.schedule(new TcpKeepaliveTask(), 100, 100);
+  }
+
+  public void stopTcpKeepalive() {
+    if (tcpKeepaliveTimer != null) {
+      tcpKeepaliveTimer.cancel();
+      tcpKeepaliveTimer.purge();
+      tcpKeepaliveTimer = null;
+    }
+    lastTcpDriveCommand = DriveProtocol.STOP_COMMAND;
+  }
+
+  public boolean isLinkConnected() {
+    if (Constants.CONNECTION_USB.equals(getConnectionType())) {
+      return isUsbConnected();
+    }
+    if (Constants.CONNECTION_BLUETOOTH.equals(getConnectionType())) {
+      return bleConnected();
+    }
+    if (isTcpBridgeMode()) {
+      return isTcpConnected();
+    }
+    return false;
   }
 }

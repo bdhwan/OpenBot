@@ -43,6 +43,7 @@ import org.openbot.app.robot.env.ImageUtils;
 import org.openbot.app.robot.googleServices.GoogleServices;
 import org.openbot.app.robot.projects.GoogleSignInCallback;
 import org.openbot.app.robot.tflite.Model;
+import org.openbot.app.robot.utils.ConnectionToggleHelper;
 import org.openbot.app.robot.utils.ConnectionUtils;
 import org.openbot.app.robot.utils.Constants;
 import org.openbot.app.robot.utils.Enums;
@@ -131,14 +132,13 @@ public class LoggerFragment extends CameraFragment {
               public void onSignOutFailed(Exception exception) {}
             });
 
-    String connectionType = vehicle.getConnectionType();
-    if (connectionType != null && connectionType.equals("USB")) {
-      binding.usbToggle.setVisibility(View.VISIBLE);
-      binding.bleToggle.setVisibility(View.GONE);
-    } else if (connectionType != null && connectionType.equals("Bluetooth")) {
-      binding.bleToggle.setVisibility(View.VISIBLE);
-      binding.usbToggle.setVisibility(View.GONE);
-    }
+    ConnectionToggleHelper.bind(
+        getViewLifecycleOwner(),
+        vehicle,
+        mViewModel,
+        binding.usbToggle,
+        binding.bleToggle,
+        Navigation.findNavController(requireView()));
 
     binding.sensorDataButton.setOnClickListener(
         v -> {
@@ -217,28 +217,6 @@ public class LoggerFragment extends CameraFragment {
     BottomSheetBehavior.from(binding.loggerBottomSheet)
         .setState(BottomSheetBehavior.STATE_EXPANDED);
 
-    mViewModel
-        .getUsbStatus()
-        .observe(getViewLifecycleOwner(), status -> binding.usbToggle.setChecked(status));
-
-    binding.usbToggle.setChecked(vehicle.isUsbConnected());
-    binding.bleToggle.setChecked(vehicle.bleConnected());
-
-    binding.usbToggle.setOnClickListener(
-        v -> {
-          binding.usbToggle.setChecked(vehicle.isUsbConnected());
-          Navigation.findNavController(requireView()).navigate(R.id.open_usb_fragment);
-        });
-    binding.bleToggle.setOnClickListener(
-        v -> {
-          binding.bleToggle.setChecked(vehicle.bleConnected());
-          Navigation.findNavController(requireView()).navigate(R.id.open_bluetooth_fragment);
-        });
-    binding.bleToggle.setOnClickListener(
-        v -> {
-          binding.bleToggle.setChecked(vehicle.bleConnected());
-          Navigation.findNavController(requireView()).navigate(R.id.open_bluetooth_fragment);
-        });
   }
 
   @Override
@@ -464,6 +442,9 @@ public class LoggerFragment extends CameraFragment {
 
   @Override
   protected void processUSBData(String data) {
+    if (vehicle == null || data == null || data.isEmpty() || !vehicle.expectsMcuTelemetry()) {
+      return;
+    }
     long timestamp = SystemClock.elapsedRealtimeNanos();
     char header = data.charAt(0);
     String body = data.substring(1);

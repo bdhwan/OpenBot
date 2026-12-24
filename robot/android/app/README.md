@@ -62,6 +62,16 @@ Here you can check the permissions of the app and adjust them if needed.
 
 You can choose between `WebRTC` and `RTSP` for streaming video to an external device. The phone controller app and node-js server both need this to be set to `WebRTC`. The python controller expects the stream to be set to `RTSP`.
 
+#### TCP Bridge (Raspberry Pi / Mecanum)
+
+For a 3-tier setup (phone → Raspberry Pi `drive_server.py` → Arduino), set **Connectivity Mode** to **TCP Bridge** in Settings. Configure **Bridge host** and **Bridge port** (defaults `127.0.0.1` and `8096`). When the phone is tethered over USB debugging, forward the Pi port to the device:
+
+```bash
+adb reverse tcp:8096 tcp:8096
+```
+
+Over Wi‑Fi or Tailscale, set **Bridge host** to the Pi address instead of `127.0.0.1`. Drive commands use the `V vx vy wz` / `S` line protocol expected by `drive_server.py`; use **Invert yaw** if the chassis turns the wrong way.
+
 #### Bluetooth connection
 
 Make sure that your Android device has BLE (Bluetooth Low Energy) support. If your Android version is greater than or equal to 7.0, you also need to turn on the location service and allow the location permission in the settings in order to search for nearby BLE devices. To enable BLE, change the connectivity mode from USB to Bluetooth in the settings menu. You will get a Bluetooth icon at the top of the home screen. Tap the Bluetooth icon to start BLE scanning; it takes 4 seconds to scan and get a list of all nearby OpenBot BLE devices. Connect with your OpenBot by tapping on the `Connect` button. After successful connection the `Connect` button will change to `Disconnect`. You can now go back to the Home screen.

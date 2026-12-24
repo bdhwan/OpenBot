@@ -177,9 +177,16 @@
         <item>RTSP</item>
     </string-array>
     <string-array name="connection_type">
+        <item>TCP Bridge</item>
         <item>Bluetooth</item>
         <item>USB</item>
     </string-array>
+    <string name="tcp_bridge_category">TCP Bridge (Raspberry Pi)</string>
+    <string name="tcp_bridge_host">Bridge host</string>
+    <string name="tcp_bridge_host_summary">Use 127.0.0.1 with adb reverse tcp:8096 tcp:8096</string>
+    <string name="tcp_bridge_port">Bridge port</string>
+    <string name="tcp_bridge_yaw_invert">Invert yaw (wz)</string>
+    <string name="tcp_bridge_yaw_invert_summary">Flip turn direction on the Mecanum chassis</string>
     <!-- TODO: Remove or change this placeholder text -->
     <string-array name="speed_modes">
         <item>Slow</item>

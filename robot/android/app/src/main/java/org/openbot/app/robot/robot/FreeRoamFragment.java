@@ -22,6 +22,7 @@ import org.openbot.app.robot.common.ControlsFragment;
 import org.openbot.app.robot.databinding.FragmentFreeRoamBinding;
 import org.openbot.app.robot.env.BotToControllerEventBus;
 import org.openbot.app.robot.env.PhoneController;
+import org.openbot.app.robot.utils.ConnectionToggleHelper;
 import org.openbot.app.robot.utils.ConnectionUtils;
 import org.openbot.app.robot.utils.Constants;
 import org.openbot.app.robot.utils.Enums;
@@ -73,14 +74,13 @@ public class FreeRoamFragment extends ControlsFragment {
     binding.voltageInfo.setText(getString(R.string.voltageInfo, "--.-"));
     binding.controllerContainer.speedInfo.setText(getString(R.string.speedInfo, "---,---"));
     binding.sonarInfo.setText(getString(R.string.distanceInfo, "---"));
-    String connectionType = vehicle.getConnectionType();
-    if (connectionType != null && connectionType.equals("USB")) {
-      binding.usbToggle.setVisibility(View.VISIBLE);
-      binding.bleToggle.setVisibility(View.GONE);
-    } else if (connectionType != null && connectionType.equals("Bluetooth")) {
-      binding.bleToggle.setVisibility(View.VISIBLE);
-      binding.usbToggle.setVisibility(View.GONE);
-    }
+    ConnectionToggleHelper.bind(
+        getViewLifecycleOwner(),
+        vehicle,
+        mViewModel,
+        binding.usbToggle,
+        binding.bleToggle,
+        Navigation.findNavController(requireView()));
 
     setSpeedMode(SpeedMode.getByID(preferencesManager.getSpeedMode()));
     setControlMode(ControlMode.getByID(preferencesManager.getControlMode()));
@@ -119,29 +119,13 @@ public class FreeRoamFragment extends ControlsFragment {
             getResources().getColor(R.color.red),
             ViewUtils.dpToPx(requireContext(), 24)));
 
-    mViewModel
-        .getUsbStatus()
-        .observe(getViewLifecycleOwner(), status -> binding.usbToggle.setChecked(status));
-
-    binding.usbToggle.setChecked(vehicle.isUsbConnected());
-    binding.bleToggle.setChecked(vehicle.bleConnected());
-
-    binding.usbToggle.setOnClickListener(
-        v -> {
-          binding.usbToggle.setChecked(vehicle.isUsbConnected());
-          Navigation.findNavController(requireView()).navigate(R.id.open_usb_fragment);
-        });
-    binding.bleToggle.setOnClickListener(
-        v -> {
-          binding.bleToggle.setChecked(vehicle.bleConnected());
-          Navigation.findNavController(requireView()).navigate(R.id.open_bluetooth_fragment);
-        });
   }
 
   @Override
   public void onResume() {
     super.onResume();
     if (vehicle != null && binding != null) {
+      binding.usbToggle.setChecked(vehicle.isLinkConnected());
       binding.bleToggle.setChecked(vehicle.bleConnected());
     }
   }
@@ -149,6 +133,9 @@ public class FreeRoamFragment extends ControlsFragment {
   @Override
   protected void processUSBData(String data) {
     if (vehicle == null || binding == null) {
+      return;
+    }
+    if (!vehicle.expectsMcuTelemetry()) {
       return;
     }
 

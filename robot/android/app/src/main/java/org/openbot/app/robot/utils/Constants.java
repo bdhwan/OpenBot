@@ -56,4 +56,12 @@ public class Constants {
   public static final String CMD_PAUSE_LOCAL_CAMERA = "PAUSE_LOCAL_CAMERA";
   public static final String CMD_RESUME_LOCAL_CAMERA = "RESUME_LOCAL_CAMERA";
   // endregion
+
+  public static final String CONNECTION_USB = "USB";
+  public static final String CONNECTION_BLUETOOTH = "Bluetooth";
+  public static final String CONNECTION_TCP_BRIDGE = "TCP Bridge";
+
+  public static final String PREF_TCP_HOST = "tcp_bridge_host";
+  public static final String PREF_TCP_PORT = "tcp_bridge_port";
+  public static final String PREF_TCP_YAW_INVERT = "tcp_bridge_yaw_invert";
 }

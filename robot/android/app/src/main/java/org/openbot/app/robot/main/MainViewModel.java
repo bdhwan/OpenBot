@@ -47,4 +47,14 @@ public class MainViewModel extends ViewModel {
   public LiveData<Boolean> getUsbStatus() {
     return usbStatus;
   }
+
+  private final MutableLiveData<Boolean> tcpStatus = new MutableLiveData<>();
+
+  public void setTcpStatus(Boolean data) {
+    tcpStatus.setValue(data);
+  }
+
+  public LiveData<Boolean> getTcpStatus() {
+    return tcpStatus;
+  }
 }
